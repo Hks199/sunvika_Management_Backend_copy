@@ -1634,7 +1634,7 @@ test('CP-to-customer conversion requires complete customer details, four documen
   assert.ok(cpCustomerSchema.validate({ ...input, requiredCapacityKW: 0.01 }).error);
 });
 
-test('bulk calling workbook splits 101 entries into 50, 50 and 1, retaining headers and text', async () => {
+test('bulk calling workbook uses the default and configured sheet sizes, retaining headers and text', async () => {
   const { default: ExcelJS } = await import('exceljs');
   const { splitCallingWorkbook, buildCallingSheet } = await import('../dist/modules/calling-lists/calling-bulk.excel.js');
   const { parseCallingWorkbook } = await import('../dist/modules/calling-lists/calling-list.excel.js');
@@ -1646,8 +1646,12 @@ test('bulk calling workbook splits 101 entries into 50, 50 and 1, retaining head
     assert.deepEqual(parsed.headers,['Name','Mobile','State','District']);assert.equal(parsed.rows[0].values[1],'0123456789');
     parts.push({length:parsed.rows.length,part,count,first:parsed.rows[0].values[0]});
   });
-  assert.deepEqual(result,{candidateCount:101,sheetCount:3});assert.deepEqual(parts.map(p=>p.length),[50,50,1]);
-  assert.deepEqual(parts.map(p=>p.first),['Candidate 0','Candidate 50','Candidate 100']);
+  assert.deepEqual(result,{candidateCount:101,sheetCount:2});assert.deepEqual(parts.map(p=>p.length),[100,1]);
+  assert.deepEqual(parts.map(p=>p.first),['Candidate 0','Candidate 100']);
+  const custom=[];
+  const customResult=await splitCallingWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()),async(_headers,rows)=>{custom.push(rows.length);},undefined,undefined,40);
+  assert.deepEqual(customResult,{candidateCount:101,sheetCount:3});assert.deepEqual(custom,[40,40,21]);
+  await assert.rejects(splitCallingWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()),async()=>{},undefined,undefined,0),/between 1 and 1000/);
   const extra=workbook.addWorksheet('Extra');extra.addRow(['Name']);extra.addRow(['Candidate']);
   await assert.rejects(splitCallingWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()),async()=>{}),/exactly one worksheet/);
 });

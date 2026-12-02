@@ -37,7 +37,7 @@ const schema = Joi.object({
   QUOTATION_AUTHORIZED_SIGNATORY: Joi.string().max(120).allow('').default('Authorized Signatory'),
   LOG_LEVEL: Joi.string().valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent').default('info'),
   RATE_LIMIT_WINDOW_MS: Joi.number().integer().min(1000).default(900000),
-  RATE_LIMIT_MAX: Joi.number().integer().min(1).default(200),
+  RATE_LIMIT_MAX: Joi.number().integer().min(1).default(10000),
   JSON_BODY_LIMIT: Joi.string().default('1mb'),
   SWAGGER_ENABLED: Joi.boolean().truthy('true').falsy('false').default(true)
 }).unknown(true);

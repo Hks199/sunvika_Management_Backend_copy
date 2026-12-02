@@ -12,6 +12,7 @@ import { reportRange } from '../calling-reports/calling-report.policy.js';
 import { EXCEL_TYPE, MAX_EXCEL_SIZE } from './calling-list.excel.js';
 import { assertCallingBatchAdministrator, callingBulkService } from './calling-bulk.service.js';
 import { MAX_BULK_SIZE } from './calling-bulk.excel.js';
+import { CallingDistributionSettingsModel } from './calling-bulk.model.js';
 export const callingListRouter = Router();
 callingListRouter.use(authenticate);
 callingListRouter.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
@@ -30,7 +31,7 @@ const cpSchema = createEmployeeSchema.fork(['roleCode'], schema => schema.valid(
 const route = (work: (req: express.Request, res: express.Response) => Promise<unknown>): RequestHandler => async (req, res, next) => { try { await work(req, res); } catch (error) { next(error); } };
 const param = (value: unknown) => String(value ?? '');
 const batchAdministrator: RequestHandler = async(req,_res,next)=>{try{await assertCallingBatchAdministrator(req.auth!.employeeId);next();}catch(error){next(error);}};
-callingListRouter.use(['/batches','/distribution'],batchAdministrator);
+callingListRouter.use(['/batches','/distribution','/sheet-size'],batchAdministrator);
 const bulkReserveSchema = Joi.object({allocationState:Joi.string().hex().length(24),allocationDistrict:Joi.string().hex().length(24),title:Joi.string().trim().min(1).max(140),fileName:Joi.string().max(180).pattern(/^[^\\/\r\n]+\.xlsx$/i).required(),size:Joi.number().integer().min(22).max(MAX_BULK_SIZE).required()}).and('allocationState','allocationDistrict').unknown(false);
 export const distributionSchema=Joi.object({enabled:Joi.boolean().strict().required(),skipUnfinished:Joi.boolean().strict().required()}).unknown(false);
 const languageSchema = Joi.string().trim().min(1).max(60);
@@ -48,6 +49,8 @@ const availabilitySchema = Joi.object({active:Joi.boolean().strict().required()}
 callingListRouter.get('/availability',route(async(req,res)=>sendSuccess(res,'Calling allocation availability',{...await callingBulkService.availability(req.auth!.employeeId),frequencyMinutes:(await locationSettings()).frequencyMinutes})));
 callingListRouter.patch('/availability',validateBody(availabilitySchema),route(async(req,res)=>sendSuccess(res,'Calling allocation availability saved',await callingBulkService.availability(req.auth!.employeeId,req.body.active))));
 callingListRouter.use(async(req,_res,next)=>{try{await callingAccess(req.auth!.employeeId);next();}catch(error){next(error);}});
+callingListRouter.get('/sheet-size',route(async(_req,res)=>sendSuccess(res,'Calling sheet size',{rowsPerSheet:(await CallingDistributionSettingsModel.findOne({key:'daily'}).lean())?.rowsPerSheet ?? 100})));
+callingListRouter.patch('/sheet-size',requireManagingDirector,validateBody(Joi.object({rowsPerSheet:Joi.number().integer().min(1).max(1000).required()}).unknown(false)),route(async(req,res)=>{const settings=await CallingDistributionSettingsModel.findOneAndUpdate({key:'daily'},{$set:{rowsPerSheet:req.body.rowsPerSheet,updatedBy:req.auth!.employeeId}},{upsert:true,new:true,runValidators:true});return sendSuccess(res,'Calling sheet size saved',{rowsPerSheet:settings.rowsPerSheet});}));
 callingListRouter.get('/distribution',route(async(req,res)=>sendSuccess(res,'Daily distribution settings',await callingBulkService.settings(req.auth!.employeeId))));
 callingListRouter.patch('/distribution',validateBody(distributionSchema),route(async(req,res)=>sendSuccess(res,'Distribution settings saved',await callingBulkService.saveSettings(req.auth!.employeeId,req.body))));
 callingListRouter.get('/batches',validateQuery(pageSchema),route(async(req,res)=>{const q=res.locals.validatedQuery;return sendSuccess(res,'Upload batches',await callingBulkService.list(req.auth!.employeeId,q.page,q.limit));}));

@@ -10,7 +10,7 @@ export const authRouter = Router();
 const tooManyRequests: import('express-rate-limit').RateLimitExceededEventHandler = (_req, res) => {
   res.status(429).json({ success: false, message: 'Too many requests', errors: [], meta: null });
 };
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, handler: tooManyRequests });
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 150, standardHeaders: 'draft-7', legacyHeaders: false, handler: tooManyRequests });
 const recoveryLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false, handler: tooManyRequests });
 
 function cookieOriginGuard(req: Parameters<import('express').RequestHandler>[0], res: Parameters<import('express').RequestHandler>[1], next: Parameters<import('express').RequestHandler>[2]): void {

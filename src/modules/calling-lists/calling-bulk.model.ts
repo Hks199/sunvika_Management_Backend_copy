@@ -7,6 +7,7 @@ const batchSchema = new Schema({
   uploadedBy: { type: Schema.Types.ObjectId, ref: 'Employee', required: true },
   bucket: { type: String, required: true, select: false }, key: { type: String, required: true, select: false }, size: { type: Number, required: true },
   state: { type: String, enum: ['RESERVED','UPLOADING','QUEUED','PROCESSING','READY','FAILED'], default: 'RESERVED' },
+  rowsPerSheet: { type: Number, min: 1, max: 1000 },
   expiresAt: Date, leaseUntil: Date, leaseOwner: String, candidateCount: { type: Number, default: 0 }, sheetCount: { type: Number, default: 0 },
   error: { type: String, default: '', maxlength: 500 }, completedAt: Date
 }, { timestamps: true, strict: 'throw' });
@@ -15,6 +16,7 @@ export const CallingBatchModel = model('CallingBatch', batchSchema);
 const settingsSchema = new Schema({
   key: { type: String, unique: true, default: 'daily' }, enabled: { type: Boolean, default: true },
   skipUnfinished: { type: Boolean, default: false },
+  rowsPerSheet: { type: Number, min: 1, max: 1000, default: 100 },
   updatedBy: { type: Schema.Types.ObjectId, ref: 'Employee' }
 }, { timestamps: true, strict: 'throw' });
 export const CallingDistributionSettingsModel = model('CallingDistributionSettings', settingsSchema);

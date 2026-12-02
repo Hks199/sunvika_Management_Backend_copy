@@ -5,15 +5,16 @@ import { AppError } from '../../utils/app-error.util.js';
 import { checkCallingArchive } from './calling-list.excel.js';
 export const MAX_BULK_SIZE = 100 * 1024 * 1024;
 export const MAX_BULK_ROWS = 1_000_000;
-export const SHEET_ENTRIES = 50;
+export const SHEET_ENTRIES = 100;
 export async function buildCallingSheet(headers: string[], rows: string[][]) {
   const workbook = new ExcelJS.Workbook(); const sheet = workbook.addWorksheet('CP candidates');
   sheet.addRow(headers); sheet.getRow(1).font = { bold: true };
   for (const values of rows) sheet.addRow(values); // Strings remain text; spreadsheet formulas are never generated.
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
-/** Hold one 50-entry sheet at a time, rather than loading all worksheet rows. */
-export async function splitCallingWorkbook(bytes: Buffer, save: (headers: string[], rows: string[][], part: number, count: number) => Promise<void>, expectedLocation?: { state:string; district:string }, onLocation?: (location:{state:string;district:string})=>Promise<void>) {
+/** Hold one sheet at a time, rather than loading all worksheet rows. */
+export async function splitCallingWorkbook(bytes: Buffer, save: (headers: string[], rows: string[][], part: number, count: number) => Promise<void>, expectedLocation?: { state:string; district:string }, onLocation?: (location:{state:string;district:string})=>Promise<void>, rowsPerSheet = SHEET_ENTRIES) {
+  if (!Number.isInteger(rowsPerSheet) || rowsPerSheet < 1 || rowsPerSheet > 1000) throw new AppError('Sheet size must be between 1 and 1000', 400);
   if (bytes.length < 22 || bytes.length > MAX_BULK_SIZE) throw new AppError('Choose an .xlsx workbook up to 100 MB', 400);
   if (checkCallingArchive(bytes, 768 * 1024 * 1024).worksheetCount !== 1) throw new AppError('Use exactly one worksheet', 400);
   const reader = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(bytes), { worksheets: 'emit', sharedStrings: 'cache', styles: 'cache', hyperlinks: 'ignore', entries: 'ignore' });
@@ -53,7 +54,7 @@ export async function splitCallingWorkbook(bytes: Buffer, save: (headers: string
       if(normalize(values[stateIndex]!)!==normalize(expectedLocation.state)||normalize(values[districtIndex]!)!==normalize(expectedLocation.district))throw new AppError(`Row ${row.number}: state and district must match the selected batch location or the first candidate row`,400);
       if (++count > MAX_BULK_ROWS) throw new AppError('Use up to 1,000,000 candidates per upload', 400);
       rows.push(values);
-      if (rows.length === SHEET_ENTRIES) { await save(headers, rows, ++part, count); rows = []; }
+      if (rows.length === rowsPerSheet) { await save(headers, rows, ++part, count); rows = []; }
     }
   }
   if (!count || sheetCount !== 1) throw new AppError('Add at least one candidate in a single worksheet', 400);

@@ -103,6 +103,13 @@ export async function processCallingBatch() {
     {$set:{state:'PROCESSING',leaseOwner:owner,leaseUntil:new Date(Date.now()+20*60_000),error:''}}, {new:true,sort:{createdAt:1}}).select('+bucket +key');
   if (!batch) return false;
   try {
+    if (batch.rowsPerSheet == null) {
+      const settings = await CallingDistributionSettingsModel.findOne({key:'daily'}).select('rowsPerSheet').lean();
+      const rowsPerSheet = batch.sheetCount > 0 ? 50 : settings?.rowsPerSheet ?? 100;
+      const updated = await CallingBatchModel.updateOne({_id:batch._id,state:'PROCESSING',leaseOwner:owner,rowsPerSheet:{$exists:false}},{$set:{rowsPerSheet}});
+      if (!updated.matchedCount) throw new AppError('Batch processing ownership changed',409);
+      batch.rowsPerSheet = rowsPerSheet;
+    }
     const bytes = await callingListStorage.read(batch.bucket,batch.key);
     let expectedLocation: {state:string;district:string}|undefined;
     let allocationState=batch.allocationState,allocationDistrict=batch.allocationDistrict;
@@ -128,7 +135,7 @@ export async function processCallingBatch() {
       allocationState=state._id;allocationDistrict=district._id;
       const updated=await CallingBatchModel.updateOne({_id:batch._id,state:'PROCESSING',leaseOwner:owner},{$set:{allocationState,allocationDistrict}});
       if(!updated.matchedCount)throw new AppError('Batch processing lease expired',409);
-    });
+    },batch.rowsPerSheet);
     await mongoose.connection.transaction(async session=>{
       const completed = await CallingBatchModel.updateOne({_id:batch._id,state:'PROCESSING',leaseOwner:owner},{$set:{state:'READY',...counts,completedAt:new Date()},$unset:{leaseOwner:1,leaseUntil:1}}, {session});
       if(!completed.modifiedCount)throw new AppError('Batch processing ownership changed',409);
